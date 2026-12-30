@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+// Local-only integration test. Start Wrangler with wrangler.redondim.jsonc on port 8796.
+const base="http://127.0.0.1:8796/api/";
+function client(){let cookie="";return async(path,body,expected=200)=>{
+ const r=await fetch(base+path,{method:body===undefined?"GET":"POST",headers:{...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ if(r.headers.get("set-cookie"))cookie=r.headers.get("set-cookie").split(";")[0];
+ const j=await r.json();assert.equal(r.status,expected,JSON.stringify(j));return j;
+}}
+const owner=client(),other=client(),mechanic=client(),customer=client(),publicApi=client();
+const suffix=crypto.randomUUID(),password="Local-test-password-123!";
+const email="owner-"+suffix+"@example.test",email2="other-"+suffix+"@example.test";
+const reg=await owner("auth",{mode:"register",email,password,name:"Oficina Teste"});
+await owner("auth",{mode:"login",email,password});
+await other("auth",{mode:"register",email:email2,password,name:"Outra Oficina"});
+await other("auth",{mode:"login",email:email2,password});
+const cmd=(c,op,kind,id,data={},status=200)=>c("command",{op,kind,id,data},status);
+const emp=await cmd(owner,"create","equipe",undefined,{nome:"Mecânico Teste"});
+const box=await cmd(owner,"create","boxes",undefined,{nome:"Box 1"});
+await owner("auth",{mode:"create-user",email:"mech-"+suffix+"@example.test",password,role:"Mecânico",subjectId:emp.id});
+await mechanic("auth",{mode:"login",email:"mech-"+suffix+"@example.test",password});
+await publicApi("workshop?slug="+reg.slug);
+await publicApi("booking",{slug:reg.slug,nome:"Cliente Teste",telefone:"83999999999",veiculo:"Honda Civic",placa:"ABC1D23",servico:"Revisão",date:"2027-01-05",hora:"09:00",relato:"Ruído"});
+let state=await owner("state"),booking=state.records.find(r=>r.kind==="agenda");
+await cmd(owner,"book","agenda",booking.id);
+state=await owner("state");let order=state.records.find(r=>r.kind==="ordens");
+await cmd(owner,"assign","ordens",order.id,{mecanico:emp.id,box:box.id});
+await owner("auth",{mode:"create-user",email:"client-"+suffix+"@example.test",password,role:"Cliente",subjectId:order.data.cliente});
+await customer("auth",{mode:"login",email:"client-"+suffix+"@example.test",password});
+assert.equal((await customer("state")).records.filter(r=>r.kind==="ordens").length,1);
+assert.equal((await other("state")).records.filter(r=>r.kind==="ordens").length,0);
+await cmd(other,"quote","ordens",order.id,{itens:[{nome:"Inválido",cents:1}]},400);
+await cmd(customer,"pay","ordens",order.id,{cents:1,method:"Pix",key:"forbidden"},403);
+await cmd(owner,"quote","ordens",order.id,{itens:[{nome:"Mão de obra",cents:40000}]});
+await cmd(customer,"approve","ordens",order.id,{accepted:[0]});
+await cmd(mechanic,"time","ordens",order.id,{action:"start"});
+await cmd(mechanic,"time","ordens",order.id,{action:"pause"});
+await cmd(mechanic,"advance","ordens",order.id,{status:"Qualidade"});
+await cmd(owner,"advance","ordens",order.id,{status:"Concluída"},409);
+await cmd(owner,"quality","ordens",order.id,{"Serviços conferidos":true,"Teste realizado":true,"Segurança verificada":true,"Limpeza conferida":true});
+await cmd(owner,"advance","ordens",order.id,{status:"Concluída"});
+await cmd(owner,"pay","ordens",order.id,{cents:40000,method:"Pix",key:"local-payment"});
+await cmd(owner,"advance","ordens",order.id,{status:"Entregue",garantiaDias:90,proximaRevisao:"2027-07-05"});
+state=await owner("state");order=state.records.find(r=>r.id===order.id);
+assert.equal(order.data.status,"Entregue");assert.equal(order.data.paid,40000);
+assert.ok(state.records.some(r=>r.kind==="garantias"&&r.data.ordem===order.id));
+assert.ok(state.times.some(t=>t.order_id===order.id&&!t.started));
+console.log("OK: contas, isolamento, solicitação pública, entrada, atribuição, aprovação, horas, qualidade, pagamento, entrega e garantia.");
