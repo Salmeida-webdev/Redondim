@@ -1,0 +1,39 @@
+{
+  "name": "redondim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "npm run assets && vite --config vite.netlify.ts",
+    "build": "npm run build:web",
+    "build:web": "npm run assets && vite build --config vite.netlify.ts && node scripts/build-sw.mjs",
+    "build:worker": "esbuild worker/api-entry.ts --bundle --format=esm --platform=browser --external:cloudflare:workers --outfile=dist-worker/worker.js",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "assets": "node scripts/restore-assets.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "lucide-react": "1.96.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260515.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "sharp": "0.35.4"
+    }
+  }
+}

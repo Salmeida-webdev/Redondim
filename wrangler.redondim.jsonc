@@ -1,0 +1,10 @@
+{
+  "name": "redondim-api",
+  "main": "worker/api-entry.ts",
+  "compatibility_date": "2026-05-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {"APP_ORIGIN": "https://redondim.netlify.app"},
+  "d1_databases": [{"binding":"DB","database_name":"redondim-production","database_id":"14e224f1-bb70-4277-9541-4ba545de1ac9","migrations_dir":"drizzle"}],
+  "r2_buckets": [{"binding":"BUCKET","bucket_name":"redondim-files"}],
+  "observability": {"enabled":true}
+}
